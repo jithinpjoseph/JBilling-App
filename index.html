@@ -171,6 +171,22 @@
   }
   .empty-history{color:var(--muted); font-size:14px; padding:20px 4px; text-align:center;}
 
+  .install-banner{
+    display:flex; align-items:flex-start; gap:14px; background:var(--ink); color:#fff;
+    border-radius:8px; padding:16px 18px; margin-bottom:18px; position:relative;
+  }
+  .install-icon{font-size:26px; line-height:1;}
+  .install-body{flex:1; display:flex; flex-direction:column; gap:4px; font-size:13.5px; color:#d6d7dc; padding-right:18px;}
+  .install-body strong{color:#fff; font-size:15px;}
+  .install-actions{display:flex; gap:10px; align-items:center; margin-top:10px; flex-wrap:wrap;}
+  .install-banner .btn-primary{background:var(--accent); box-shadow:none; padding:9px 16px;}
+  .install-banner .btn-primary:hover{background:#3a5df0;}
+  .install-banner .btn-text{color:#b5b7c0;}
+  .install-banner .btn-text:hover{color:#fff;}
+  .install-banner .close-warning{
+    position:absolute; top:10px; right:12px; background:transparent; border:none; color:#9a9ca6;
+    font-size:16px; padding:2px 4px; cursor:pointer;
+  }
   .storage-warning{
     background:#fff8e8; border:1px solid #f4dd9a; border-radius:12px; padding:14px 16px;
     margin-bottom:18px; display:flex; align-items:flex-start; gap:12px; font-size:13.5px; color:#6b5514;
@@ -305,6 +321,19 @@
       </div>
       <button class="btn-ghost no-print" id="installBtn" style="display:none; margin-left:auto;" onclick="installApp()">⬇️ Install App</button>
     </div>
+  </div>
+
+  <div class="install-banner no-print" id="installBanner" style="display:none;">
+    <div class="install-icon">📲</div>
+    <div class="install-body">
+      <strong>Install AJDesigns on your phone</strong>
+      <span id="installHint">Add it to your home screen to open it like a real app, even offline.</span>
+      <div class="install-actions">
+        <button class="btn-primary" id="installBannerBtn" onclick="installApp()">Install App</button>
+        <button class="btn-text" onclick="dismissInstallBanner()">Not now</button>
+      </div>
+    </div>
+    <button class="close-warning" onclick="dismissInstallBanner()" title="Dismiss">✕</button>
   </div>
 
   <div class="tab-bar no-print">
@@ -894,22 +923,58 @@ if ('serviceWorker' in navigator) {
   });
 }
 let deferredInstallPrompt = null;
+const INSTALL_DISMISSED_KEY = 'ajdesigns:installDismissed';
+
+const isStandalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIOS = () =>
+  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isLocalFile = () => location.protocol === 'file:';
+
+function showInstallBanner(){
+  if(isStandalone() || isLocalFile()) return;
+  if(lsGet(INSTALL_DISMISSED_KEY) === '1') return;
+  const banner = document.getElementById('installBanner');
+  const hint = document.getElementById('installHint');
+  const btn = document.getElementById('installBannerBtn');
+  if(isIOS()){
+    hint.innerHTML = 'Tap the <strong style="display:inline;font-size:inherit;">Share</strong> button in Safari, then choose <strong style="display:inline;font-size:inherit;">Add to Home Screen</strong>.';
+    btn.style.display = 'none';
+  } else if(deferredInstallPrompt){
+    btn.style.display = 'inline-block';
+  } else {
+    hint.textContent = 'Open your browser menu (⋮) and choose Install app or Add to Home screen.';
+    btn.style.display = 'none';
+  }
+  banner.style.display = 'flex';
+}
+function hideInstallUI(){
+  document.getElementById('installBanner').style.display = 'none';
+  document.getElementById('installBtn').style.display = 'none';
+}
+function dismissInstallBanner(){
+  lsSet(INSTALL_DISMISSED_KEY, '1');
+  document.getElementById('installBanner').style.display = 'none';
+}
+
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
   document.getElementById('installBtn').style.display = 'inline-block';
+  showInstallBanner();
 });
 function installApp(){
   if(!deferredInstallPrompt) return;
   deferredInstallPrompt.prompt();
   deferredInstallPrompt.userChoice.then(() => {
     deferredInstallPrompt = null;
-    document.getElementById('installBtn').style.display = 'none';
+    hideInstallUI();
   });
 }
-window.addEventListener('appinstalled', () => {
-  document.getElementById('installBtn').style.display = 'none';
-});
+window.addEventListener('appinstalled', hideInstallUI);
+// iOS (and browsers that never fire the prompt) get the banner once the page has loaded
+window.addEventListener('load', () => setTimeout(showInstallBanner, 1200));
 
 // Autosave: capture every keystroke/change anywhere in the form (including
 // dynamically added line-item rows) so nothing is lost if Chrome kills the tab
