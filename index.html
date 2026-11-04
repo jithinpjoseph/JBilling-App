@@ -179,6 +179,25 @@
   }
   .empty-history{color:var(--muted); font-size:14px; padding:20px 4px; text-align:center;}
 
+  .quick-add{margin:14px 0 6px; padding:14px; background:var(--line-soft); border-radius:8px;}
+  .quick-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;}
+  .quick-label{font-size:13px; font-weight:700; color:var(--ink-soft);}
+  .chips{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;}
+  .chip{
+    display:inline-flex; align-items:center; gap:8px; background:#fff; border:1px solid var(--line);
+    border-radius:8px; padding:9px 12px; font-size:13.5px; font-weight:600; color:var(--ink); cursor:pointer;
+  }
+  .chip:hover{border-color:var(--accent); color:var(--accent);}
+  .chip .cp{font-family:var(--mono); font-size:12px; color:var(--muted); font-weight:600;}
+  .chip .cx{color:var(--danger); font-size:14px; padding:0 2px; display:none;}
+  .chips.manage .chip{cursor:default; border-style:dashed;}
+  .chips.manage .chip:hover{border-color:var(--line); color:var(--ink);}
+  .chips.manage .cx{display:inline;}
+  .no-products{font-size:13px; color:var(--muted);}
+  .new-product{display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;}
+  .new-product input{flex:1 1 160px; border:1px solid var(--line); border-radius:8px; padding:10px 11px; font-size:14px; font-family:inherit; background:#fff;}
+  .new-product input[type=number]{flex:0 1 110px;}
+  .new-product input:focus{outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft);}
   .install-banner{
     display:flex; align-items:flex-start; gap:14px; background:var(--ink); color:#fff;
     border-radius:8px; padding:16px 18px; margin-bottom:18px; position:relative;
@@ -422,7 +441,7 @@ email@ajdesigns.com | +65 0000 0000</textarea></div>
       <div class="card-title">Line Items</div>
       <div class="currency-field no-print">
         <label>Currency</label>
-        <select id="currencySelect" onchange="recalc()">
+        <select id="currencySelect" onchange="recalc(); renderProducts();">
           <option value="$">$ USD</option>
           <option value="C$">C$ CAD</option>
           <option value="S$">S$ SGD</option>
@@ -432,6 +451,21 @@ email@ajdesigns.com | +65 0000 0000</textarea></div>
           <option value="£">£ GBP</option>
         </select>
       </div>
+    </div>
+
+    <div class="quick-add no-print">
+      <div class="quick-head">
+        <span class="quick-label">Tap a product to add it</span>
+        <button class="btn-text" id="manageBtn" onclick="toggleManage()">Edit list</button>
+      </div>
+      <div class="chips" id="productChips"></div>
+      <div class="new-product" id="newProductForm" style="display:none;">
+        <input type="text" id="npName" placeholder="Product name, e.g. Logo design">
+        <input type="number" id="npPrice" placeholder="Price" min="0" step="0.01" inputmode="decimal">
+        <button class="btn-primary" onclick="saveNewProduct()">Save</button>
+        <button class="btn-text" onclick="toggleProductForm()">Cancel</button>
+      </div>
+      <button class="btn-ghost" id="newProductBtn" onclick="toggleProductForm()">+ New product</button>
     </div>
 
     <table id="itemsTable">
@@ -446,7 +480,7 @@ email@ajdesigns.com | +65 0000 0000</textarea></div>
       </thead>
       <tbody id="itemsBody"></tbody>
     </table>
-    <button class="btn-ghost add-row-btn no-print" onclick="addRow()">+ Add Line Item</button>
+    <button class="btn-ghost add-row-btn no-print" onclick="addRow()">+ Custom item</button>
 
     <div class="totals">
       <div class="totals-box">
@@ -705,7 +739,89 @@ function applyState(state){
     addRow(it.desc, it.qty, it.rate);
   });
   updateStatusBadge();
+  renderProducts();
   recalc();
+}
+
+// ---- Saved products: tap to add to the bill ----
+const PRODUCTS_KEY = 'ajdesigns:products';
+const DEFAULT_PRODUCTS = [
+  {name:'Logo design', price:150},
+  {name:'Social media post', price:25},
+  {name:'Brochure design', price:120},
+  {name:'Poster design', price:60}
+];
+let manageMode = false;
+
+function loadProducts(){
+  try{
+    const raw = lsGet(PRODUCTS_KEY);
+    if(raw){ const list = JSON.parse(raw); if(Array.isArray(list)) return list; }
+  }catch(e){ console.error(e); }
+  return DEFAULT_PRODUCTS.map(p => ({...p}));
+}
+function saveProducts(list){ lsSet(PRODUCTS_KEY, JSON.stringify(list)); }
+
+function renderProducts(){
+  const sym = currencySym();
+  const list = loadProducts();
+  const box = document.getElementById('productChips');
+  box.classList.toggle('manage', manageMode);
+  document.getElementById('manageBtn').textContent = manageMode ? 'Done' : 'Edit list';
+  if(list.length === 0){
+    box.innerHTML = '<span class="no-products">No saved products yet. Tap "+ New product" to add your first one.</span>';
+    return;
+  }
+  box.innerHTML = list.map((p,i) =>
+    `<div class="chip" onclick="addProductToBill(${i})">
+       <span>${escapeHtml(p.name)}</span>
+       <span class="cp">${escapeHtml(sym)}${formatNum(parseFloat(p.price)||0)}</span>
+       <span class="cx" onclick="event.stopPropagation(); removeProduct(${i})" title="Delete">✕</span>
+     </div>`).join('');
+}
+
+function addProductToBill(i){
+  if(manageMode) return;
+  const p = loadProducts()[i];
+  if(!p) return;
+  // reuse a blank starter row instead of leaving an empty line behind
+  const rows = document.querySelectorAll('#itemsBody tr');
+  if(rows.length === 1){
+    const r = rows[0];
+    if(!r.querySelector('.desc').value.trim() && !(parseFloat(r.querySelector('.rate').value) > 0)) r.remove();
+  }
+  addRow(p.name, 1, parseFloat(p.price)||0);
+  scheduleAutosave();
+  showStatus('Added: ' + p.name);
+}
+function removeProduct(i){
+  const list = loadProducts();
+  if(!list[i]) return;
+  if(!confirm('Remove "' + list[i].name + '" from your saved products?')) return;
+  list.splice(i,1);
+  saveProducts(list);
+  renderProducts();
+}
+function toggleManage(){ manageMode = !manageMode; renderProducts(); }
+function toggleProductForm(){
+  const form = document.getElementById('newProductForm');
+  const open = form.style.display === 'none';
+  form.style.display = open ? 'flex' : 'none';
+  document.getElementById('newProductBtn').style.display = open ? 'none' : '';
+  if(open) document.getElementById('npName').focus();
+}
+function saveNewProduct(){
+  const name = document.getElementById('npName').value.trim();
+  const price = parseFloat(document.getElementById('npPrice').value) || 0;
+  if(!name){ showStatus('Enter a product name'); return; }
+  const list = loadProducts();
+  list.push({name, price});
+  saveProducts(list);
+  document.getElementById('npName').value = '';
+  document.getElementById('npPrice').value = '';
+  toggleProductForm();
+  renderProducts();
+  showStatus('Product saved');
 }
 
 function showStatus(msg){
@@ -850,6 +966,8 @@ function exportBackup(){
   const data = {};
   keys.forEach(k=>{ data[k] = lsGet(k); });
   if(autosaveRaw) data[AUTOSAVE_KEY] = autosaveRaw;
+  const productsRaw = lsGet(PRODUCTS_KEY);
+  if(productsRaw) data[PRODUCTS_KEY] = productsRaw;
   const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -877,6 +995,7 @@ function importBackup(event){
         lsSet(AUTOSAVE_KEY, data[AUTOSAVE_KEY]);
         applyState(JSON.parse(data[AUTOSAVE_KEY]));
       }
+      if(data[PRODUCTS_KEY]){ lsSet(PRODUCTS_KEY, data[PRODUCTS_KEY]); renderProducts(); }
       renderHistory();
       hideStorageWarning();
       showStatus('Restored ' + count + ' invoice(s)' + (data[AUTOSAVE_KEY] ? ' + current invoice' : ''));
@@ -1033,6 +1152,7 @@ document.addEventListener('input', scheduleAutosave);
 document.addEventListener('change', scheduleAutosave);
 
 // init
+renderProducts();
 const hadAutosave = restoreAutosave();
 if(!hadAutosave){
   document.getElementById('invoiceDate').value = new Date().toISOString().split('T')[0];
