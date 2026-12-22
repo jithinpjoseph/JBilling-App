@@ -3,7 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-<title>AJDesigns — Billing</title>
+<title>JBilling — Free Invoice Maker & Billing App for Freelancers and Small Business</title>
+<meta name="description" content="JBilling (AJDesigns Billing) is a free invoice maker that runs in your browser: create professional invoices with products, discount and tax, track draft/sent/paid/overdue status, print or download PDF, save invoice history and back up your data. Works offline, no sign-up.">
+<meta name="keywords" content="invoice maker, free invoice generator, billing app, invoice app, create invoice online, freelancer invoicing, small business billing, PDF invoice">
+<meta name="author" content="Jithin P Joseph">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://jithinpjoseph.github.io/JBilling-App/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="JBilling">
+<meta property="og:title" content="JBilling — Free Invoice Maker & Billing App">
+<meta property="og:description" content="Create professional invoices in your browser: products, tax and discount, paid/overdue tracking, PDF print, saved history, offline. Free, no sign-up.">
+<meta property="og:url" content="https://jithinpjoseph.github.io/JBilling-App/">
+<meta property="og:image" content="https://jithinpjoseph.github.io/JBilling-App/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="JBilling — Free Invoice Maker & Billing App">
+<meta name="twitter:description" content="Free browser invoice maker with product list, tax/discount, status tracking and PDF export. Works offline.">
+<meta name="twitter:image" content="https://jithinpjoseph.github.io/JBilling-App/icons/icon-512.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"JBilling","alternateName":"AJDesigns Billing","url":"https://jithinpjoseph.github.io/JBilling-App/","description":"Free invoice maker and billing app: create invoices with products, discount and tax, track payment status, print/PDF, saved invoice history and backup. Works offline with no sign-up.","applicationCategory":"BusinessApplication","operatingSystem":"Any (web browser)","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Jithin P Joseph","url":"https://github.com/jithinpjoseph"},"featureList":["Invoice builder with line items, quantities and rates","Reusable product/service list","Discount and tax calculation","Draft, sent, paid and overdue status tracking","Print / download PDF","Saved invoices, duplicate, autosave","Backup export and import","Offline installable PWA"]}</script>
 <link rel="manifest" id="manifestLink" href="manifest.json">
 <meta name="theme-color" content="#17181c">
 <link rel="apple-touch-icon" id="appleIcon" href="icons/icon-192.png">
@@ -325,9 +341,11 @@
     #itemsTable tr{border:none !important; padding:0 !important; background:transparent !important;}
     .card-title::after{display:none;}
   }
+.ver-pill{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:1px 8px;color:var(--muted);letter-spacing:.05em}
 </style>
 </head>
 <body>
+<noscript><main style="max-width:720px;margin:40px auto;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.6"><h1>JBilling — Free Invoice Maker &amp; Billing App</h1><p>JBilling is a free invoicing app for freelancers and small businesses. Create professional invoices with your logo, products and services, discount and tax — then print or download as PDF.</p><h2>Features</h2><ul><li>Invoice builder with line items, quantities and rates</li><li>Reusable product list, custom items, multiple currencies</li><li>Draft, sent, paid and overdue status tracking</li><li>Saved invoice history, duplicate invoices, autosave</li><li>Backup export/import; works offline as an installable PWA, no sign-up</li></ul><p>Please enable JavaScript to use the invoice editor.</p></main></noscript>
 <div class="wrap">
 
   <div class="title-block">
@@ -344,7 +362,7 @@
       </div>
       <div class="brand-text">
         <h1 id="brandNameDisplay" contenteditable="true" spellcheck="false" title="Click to edit your company name">AJDesigns</h1>
-        <p class="sub"><span class="reg-dots"><span></span><span></span><span></span></span> Studio Invoice</p>
+        <p class="sub"><span class="reg-dots"><span></span><span></span><span></span></span> Studio Invoice <span class="ver-pill no-print" id="verPill"></span></p>
       </div>
       <button class="btn-ghost no-print" id="installBtn" style="display:none; margin-left:auto;" onclick="installApp()">⬇️ Install App</button>
     </div>
@@ -548,6 +566,7 @@ email@ajdesigns.com | +65 0000 0000</textarea></div>
 </div>
 
 <script>
+const VER='1.0.0';
 let rowCount = 0;
 let logoDataUrl = null;
 
@@ -835,7 +854,34 @@ function showStatus(msg){
 const AUTOSAVE_KEY = 'ajdesigns:autosave';
 const DRAFT_PREFIX = 'ajdesigns:draft:';
 
+if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(()=>{});
+let IDB=null;
+try{
+  const rq=indexedDB.open('ajdesigns-billing',1);
+  rq.onupgradeneeded=()=>rq.result.createObjectStore('kv');
+  rq.onsuccess=()=>{
+    IDB=rq.result;
+    // If localStorage was evicted but the mirror survives, restore everything.
+    if(lsListKeys('ajdesigns:').length===0){
+      const store=IDB.transaction('kv').objectStore('kv');
+      const cur=store.openCursor(); let restored=0;
+      cur.onsuccess=()=>{
+        const c=cur.result;
+        if(c){ try{ localStorage.setItem(c.key,c.value); restored++; }catch(e){} c.continue(); }
+        else if(restored){ restoreAutosave(); renderProducts(); renderHistory(); hideStorageWarning(); showStatus('Data recovered from backup storage'); }
+      };
+    } else {
+      // Seed/refresh the mirror from current localStorage.
+      const store=IDB.transaction('kv','readwrite').objectStore('kv');
+      lsListKeys('ajdesigns:').forEach(k=>{ try{ store.put(localStorage.getItem(k),k); }catch(e){} });
+    }
+  };
+}catch(e){}
+function idbMirror(key,value){ try{ if(IDB) IDB.transaction('kv','readwrite').objectStore('kv').put(value,key); }catch(e){} }
+function idbDelete(key){ try{ if(IDB) IDB.transaction('kv','readwrite').objectStore('kv').delete(key); }catch(e){} }
+
 function lsSet(key, value){
+  idbMirror(key,value);
   try{ localStorage.setItem(key, value); return true; }catch(e){ console.error(e); return false; }
 }
 function lsGet(key){
@@ -953,11 +999,24 @@ function editHistoryItem(key){
   }catch(e){ console.error(e); }
 }
 
+let lastDeleted=null;
 function deleteHistoryItem(key){
-  if(!confirm('Delete this saved invoice? This can\'t be undone.')) return;
+  if(!confirm('Delete this saved invoice? You can undo with Ctrl+Z.')) return;
+  lastDeleted={key:key,value:lsGet(key)};
   try{ localStorage.removeItem(key); }catch(e){ console.error(e); }
+  idbDelete(key);
   renderHistory();
+  showStatus('Invoice deleted — press Ctrl+Z to undo');
 }
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&lastDeleted&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)&&!e.target.isContentEditable){
+    e.preventDefault();
+    lsSet(lastDeleted.key,lastDeleted.value);
+    lastDeleted=null;
+    renderHistory();
+    showStatus('Invoice restored');
+  }
+});
 
 function exportBackup(){
   const keys = lsListKeys(DRAFT_PREFIX);
@@ -1170,6 +1229,7 @@ if(!hadAutosave){
     if(warning) warning.style.display = 'flex';
   }
 }
+document.getElementById('verPill').textContent='v'+VER;
 </script>
 </body>
 </html>
