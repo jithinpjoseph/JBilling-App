@@ -1,7 +1,7 @@
 {
-  "name": "AJDesigns Billing",
+  "name": "JBilling \u2014 Invoice Maker & Billing",
   "short_name": "AJDesigns",
-  "description": "Client billing and invoicing for AJDesigns",
+  "description": "Free invoice maker and billing app: create invoices with products, tax and discount, track paid/overdue status, print PDF, saved history and backup. Works offline, no sign-up.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -27,5 +27,11 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "categories": [
+    "business",
+    "productivity",
+    "finance"
+  ],
+  "lang": "en"
 }
